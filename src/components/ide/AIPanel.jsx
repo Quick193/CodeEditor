@@ -12,42 +12,41 @@ function ChatMessage({ message }) {
   const isUser = message.role === 'user';
   
   return (
-    <div className={`flex gap-2 ${isUser ? "justify-end" : "justify-start"} mb-2 min-w-0 w-full`}>
+    <div className={`flex gap-2 ${isUser ? "justify-end" : "justify-start"} mb-2`}>
       {!isUser && (
         <div className="h-6 w-6 rounded-lg bg-[#c586c0]/20 flex items-center justify-center flex-shrink-0">
           <Bot className="w-3 h-3 text-[#c586c0]" />
         </div>
       )}
-      <div className={`w-full max-w-[85%] sm:max-w-[75%] md:max-w-[70%] min-w-0 ${isUser && "flex flex-col items-end"}`}>
-        <div className={`rounded-lg px-2.5 py-1.5 min-w-0 w-full ${
+      <div className={`max-w-[calc(100%-40px)] ${isUser && "flex flex-col items-end"}`}>
+        <div className={`rounded-lg px-2.5 py-1.5 inline-block ${
           isUser ? "bg-[#0e639c] text-white" : "bg-[#252526] border border-[#3d3d3d]"
         }`}>
           {isUser ? (
-            <p className="text-xs leading-relaxed whitespace-pre-wrap break-words" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{message.content}</p>
+            <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">{message.content}</p>
           ) : (
             <ReactMarkdown 
               className="text-xs prose prose-sm prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
-              style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}
               components={{
                 code: ({ inline, className, children, ...props }) => {
                   const match = /language-(\w+)/.exec(className || '');
                   return !inline && match ? (
-                    <pre className="bg-[#1e1e1e] rounded p-1.5 overflow-x-auto my-1 text-[10px] max-w-full" style={{ wordBreak: 'break-word' }}>
-                      <code className={className} {...props} style={{ wordBreak: 'break-word' }}>{children}</code>
+                    <pre className="bg-[#1e1e1e] rounded p-1.5 overflow-x-auto my-1 text-[10px]">
+                      <code className={className} {...props}>{children}</code>
                     </pre>
                   ) : (
-                    <code className="px-1 py-0.5 rounded bg-[#3d3d3d] text-[#4ec9b0] text-[10px] break-words" style={{ wordBreak: 'break-word' }}>
+                    <code className="px-1 py-0.5 rounded bg-[#3d3d3d] text-[#4ec9b0] text-[10px]">
                       {children}
                     </code>
                   );
                 },
-                p: ({ children }) => <p className="my-0.5 leading-tight text-[#d4d4d4] break-words" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{children}</p>,
-                ul: ({ children }) => <ul className="my-0.5 ml-3 list-disc text-[#d4d4d4] break-words" style={{ wordBreak: 'break-word' }}>{children}</ul>,
-                ol: ({ children }) => <ol className="my-0.5 ml-3 list-decimal text-[#d4d4d4] break-words" style={{ wordBreak: 'break-word' }}>{children}</ol>,
-                li: ({ children }) => <li className="my-0 break-words" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>{children}</li>,
-                h1: ({ children }) => <h1 className="text-xs font-semibold my-1 text-white break-words" style={{ wordBreak: 'break-word' }}>{children}</h1>,
-                h2: ({ children }) => <h2 className="text-xs font-semibold my-1 text-white break-words" style={{ wordBreak: 'break-word' }}>{children}</h2>,
-                h3: ({ children }) => <h3 className="text-xs font-semibold my-1 text-white break-words" style={{ wordBreak: 'break-word' }}>{children}</h3>,
+                p: ({ children }) => <p className="my-0.5 leading-tight text-[#d4d4d4] break-words">{children}</p>,
+                ul: ({ children }) => <ul className="my-0.5 ml-3 list-disc text-[#d4d4d4]">{children}</ul>,
+                ol: ({ children }) => <ol className="my-0.5 ml-3 list-decimal text-[#d4d4d4]">{children}</ol>,
+                li: ({ children }) => <li className="my-0 break-words">{children}</li>,
+                h1: ({ children }) => <h1 className="text-xs font-semibold my-1 text-white break-words">{children}</h1>,
+                h2: ({ children }) => <h2 className="text-xs font-semibold my-1 text-white break-words">{children}</h2>,
+                h3: ({ children }) => <h3 className="text-xs font-semibold my-1 text-white break-words">{children}</h3>,
               }}
             >
               {message.content}

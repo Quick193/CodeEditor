@@ -119,7 +119,18 @@ const callOpenAI = async (prompt, response_json_schema = null, systemPrompt = nu
   }
 
   const data = await response.json();
+  
+  if (!data.choices || data.choices.length === 0) {
+    console.error('OpenAI returned no choices:', data);
+    throw new Error('OpenAI API returned no response choices');
+  }
+  
   const content = data.choices[0]?.message?.content || '';
+  
+  if (!content) {
+    console.error('OpenAI returned empty content:', data);
+    throw new Error('OpenAI API returned empty response');
+  }
   
   console.log('OpenAI Response:', {
     hasContent: !!content,
@@ -132,6 +143,7 @@ const callOpenAI = async (prompt, response_json_schema = null, systemPrompt = nu
       // Try parsing directly first
       return JSON.parse(content);
     } catch (e) {
+      console.log('Direct JSON parse failed, trying to extract...');
       // Try to extract JSON from markdown code blocks
       const jsonMatch = content.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/);
       if (jsonMatch) {
@@ -143,7 +155,7 @@ const callOpenAI = async (prompt, response_json_schema = null, systemPrompt = nu
         return JSON.parse(jsonObjectMatch[0]);
       }
       console.error('Failed to parse JSON response:', content.substring(0, 200));
-      throw new Error(`Failed to parse JSON response: ${e.message}`);
+      throw new Error(`Failed to parse JSON response: ${e.message}. Response started with: ${content.substring(0, 100)}`);
     }
   }
   

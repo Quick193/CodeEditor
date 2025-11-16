@@ -476,16 +476,19 @@ Rules:
 - If there are print/console statements, show their output
 - If there are no print statements, evaluate the code and show the final result
 - If the code requires user input, output: "Error: This program requires user input which cannot be provided in this simulated environment."
+- Provide realistic output as if the code actually executed
 
 Provide ONLY the console output, no explanations or markdown formatting.`,
       });
 
-      setConsoleOutput(response);
+      const outputText = typeof response === 'string' ? response : JSON.stringify(response, null, 2);
+      setConsoleOutput(outputText);
       
-      const hasErrorIndicators = /error|exception|traceback|undefined|null reference|segmentation fault/i.test(response);
+      const hasErrorIndicators = /error|exception|traceback|undefined|null reference|segmentation fault|cannot be provided/i.test(outputText);
       setHasError(hasErrorIndicators);
     } catch (error) {
-      setConsoleOutput(`Error: ${error.message}`);
+      const errorMsg = error.message || 'Failed to execute code. Please check your API configuration.';
+      setConsoleOutput(`Error: ${errorMsg}`);
       setHasError(true);
     }
 

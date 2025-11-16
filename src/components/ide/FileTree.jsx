@@ -58,15 +58,43 @@ export default function FileTree({ files, currentFile, onFileSelect, onNewFile, 
   };
 
   const handleCreateFile = () => {
+    if (!newFileLanguage) {
+      return;
+    }
+    
     const config = LANGUAGE_CONFIG[newFileLanguage];
+    if (!config) {
+      console.error('Invalid language selected:', newFileLanguage);
+      return;
+    }
+    
     const fileName = newFileName.trim() || `untitled${config.ext}`;
     const finalFileName = fileName.includes('.') ? fileName : fileName + config.ext;
     
-    onNewFile({
-      name: finalFileName,
-      language: newFileLanguage,
-      content: config.template
-    });
+    // Check for duplicate file names
+    const isDuplicate = files.some(file => file.name === finalFileName);
+    if (isDuplicate) {
+      // Add number suffix to make it unique
+      const baseName = finalFileName.substring(0, finalFileName.lastIndexOf('.'));
+      const extension = finalFileName.substring(finalFileName.lastIndexOf('.'));
+      let counter = 1;
+      let uniqueName = `${baseName}_${counter}${extension}`;
+      while (files.some(file => file.name === uniqueName)) {
+        counter++;
+        uniqueName = `${baseName}_${counter}${extension}`;
+      }
+      onNewFile({
+        name: uniqueName,
+        language: newFileLanguage,
+        content: config.template
+      });
+    } else {
+      onNewFile({
+        name: finalFileName,
+        language: newFileLanguage,
+        content: config.template
+      });
+    }
     
     setCreateDialogOpen(false);
     setNewFileName('');

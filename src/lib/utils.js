@@ -6,10 +6,14 @@ export function cn(...inputs) {
 }
 
 // Language detection from file extension
+// Language detection from file extension
 export function detectLanguageFromFileName(fileName) {
-  if (!fileName) return 'javascript';
+  if (!fileName || typeof fileName !== 'string') return 'javascript';
   
   const ext = fileName.toLowerCase().split('.').pop();
+  
+  // If no extension, return default
+  if (!ext || ext === fileName.toLowerCase()) return 'javascript';
   
   const extensionMap = {
     // JavaScript/TypeScript

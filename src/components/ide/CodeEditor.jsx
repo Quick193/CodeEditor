@@ -41,6 +41,7 @@ export default function CodeEditor({ code, onChange, language, onSelectionChange
       setTimeout(() => {
         textarea.selectionStart = textarea.selectionEnd = start + 2;
       }, 0);
+      return;
     }
     
     // Auto-indent on Enter
@@ -48,17 +49,21 @@ export default function CodeEditor({ code, onChange, language, onSelectionChange
       e.preventDefault();
       const currentLineStart = code.lastIndexOf('\n', start - 1) + 1;
       const currentLine = code.substring(currentLineStart, start);
-      const indent = currentLine.match(/^\s*/)[0];
+      const indent = currentLine.match(/^\s*/)?.[0] || '';
       
-      const newCode = code.substring(0, start) + '\n' + indent + code.substring(end);
+      // Add extra indent if line ends with opening bracket
+      const extraIndent = /[{\[(]\s*$/.test(currentLine.trim()) ? '  ' : '';
+      
+      const newCode = code.substring(0, start) + '\n' + indent + extraIndent + code.substring(end);
       onChange(newCode);
       
       setTimeout(() => {
-        textarea.selectionStart = textarea.selectionEnd = start + 1 + indent.length;
+        textarea.selectionStart = textarea.selectionEnd = start + 1 + indent.length + extraIndent.length;
       }, 0);
+      return;
     }
 
-    // Auto-close brackets
+    // Auto-close brackets (only if not selecting text)
     const pairs = {
       '(': ')',
       '[': ']',
@@ -68,6 +73,26 @@ export default function CodeEditor({ code, onChange, language, onSelectionChange
     };
 
     if (pairs[e.key] && start === end) {
+      // Check if next character is already the closing bracket (skip auto-close)
+      const nextChar = code[start];
+      if (nextChar === pairs[e.key]) {
+        e.preventDefault();
+        setTimeout(() => {
+          textarea.selectionStart = textarea.selectionEnd = start + 1;
+        }, 0);
+        return;
+      }
+      
+      // For quotes, only auto-close if not inside a string
+      if ((e.key === '"' || e.key === "'") && start > 0) {
+        const beforeCursor = code.substring(0, start);
+        const quoteCount = (beforeCursor.match(new RegExp(e.key === '"' ? '"' : "'", 'g')) || []).length;
+        if (quoteCount % 2 === 1) {
+          // Already inside a string, don't auto-close
+          return;
+        }
+      }
+      
       e.preventDefault();
       const newCode = code.substring(0, start) + e.key + pairs[e.key] + code.substring(end);
       onChange(newCode);
