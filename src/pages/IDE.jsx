@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Loader2, FlaskConical, Sparkles, Play, Save, FileCode, Terminal, CheckCircle2, XCircle, Trash2, ChevronDown, X, AlertTriangle, Lightbulb, Wand2, TrendingUp, ArrowRight, AlertCircle, Code, Zap, Send, Bot, User, MessageSquare, ChevronRight, ChevronLeft, Folder, Plus, File } from "lucide-react";
+import { base44 } from "@/api/aiClient";
 
 // Simulated API client
 const mockAPI = {
@@ -7,41 +8,93 @@ const mockAPI = {
   conversations: [],
   
   async listFiles() {
-    const stored = localStorage.getItem('ide_files');
-    this.files = stored ? JSON.parse(stored) : [];
-    return this.files;
+    try {
+      const stored = localStorage.getItem('ide_files');
+      if (stored) {
+        try {
+          this.files = JSON.parse(stored);
+          // Validate it's an array
+          if (!Array.isArray(this.files)) {
+            console.warn('Invalid files data, resetting...');
+            this.files = [];
+            localStorage.setItem('ide_files', JSON.stringify(this.files));
+          }
+        } catch (parseError) {
+          console.error('Failed to parse files from localStorage:', parseError);
+          this.files = [];
+          localStorage.setItem('ide_files', JSON.stringify(this.files));
+        }
+      } else {
+        this.files = [];
+      }
+      return this.files;
+    } catch (error) {
+      console.error('Error in listFiles:', error);
+      this.files = [];
+      return [];
+    }
   },
   
   async createFile(data) {
-    const newFile = {
-      ...data,
-      id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      created_date: new Date().toISOString(),
-      updated_date: new Date().toISOString(),
-    };
-    this.files.push(newFile);
-    localStorage.setItem('ide_files', JSON.stringify(this.files));
-    return newFile;
+    try {
+      const newFile = {
+        ...data,
+        id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        created_date: new Date().toISOString(),
+        updated_date: new Date().toISOString(),
+      };
+      this.files.push(newFile);
+      try {
+        localStorage.setItem('ide_files', JSON.stringify(this.files));
+      } catch (storageError) {
+        console.error('Failed to save to localStorage:', storageError);
+        // Continue anyway - file is in memory
+      }
+      return newFile;
+    } catch (error) {
+      console.error('Error in createFile:', error);
+      throw error;
+    }
   },
   
   async updateFile(id, data) {
-    const index = this.files.findIndex(f => f.id === id);
-    if (index !== -1) {
-      this.files[index] = {
-        ...this.files[index],
-        ...data,
-        updated_date: new Date().toISOString(),
-      };
-      localStorage.setItem('ide_files', JSON.stringify(this.files));
-      return this.files[index];
+    try {
+      const index = this.files.findIndex(f => f.id === id);
+      if (index !== -1) {
+        this.files[index] = {
+          ...this.files[index],
+          ...data,
+          updated_date: new Date().toISOString(),
+        };
+        try {
+          localStorage.setItem('ide_files', JSON.stringify(this.files));
+        } catch (storageError) {
+          console.error('Failed to save to localStorage:', storageError);
+          // Continue anyway - file is updated in memory
+        }
+        return this.files[index];
+      }
+      throw new Error('File not found');
+    } catch (error) {
+      console.error('Error in updateFile:', error);
+      throw error;
     }
-    throw new Error('File not found');
   },
   
   async deleteFile(id) {
-    this.files = this.files.filter(f => f.id !== id);
-    localStorage.setItem('ide_files', JSON.stringify(this.files));
-    return { id };
+    try {
+      this.files = this.files.filter(f => f.id !== id);
+      try {
+        localStorage.setItem('ide_files', JSON.stringify(this.files));
+      } catch (storageError) {
+        console.error('Failed to save to localStorage:', storageError);
+        // Continue anyway - file is deleted from memory
+      }
+      return { id };
+    } catch (error) {
+      console.error('Error in deleteFile:', error);
+      throw error;
+    }
   },
   
   async generateAI(prompt) {
@@ -80,9 +133,20 @@ function Button({ children, onClick, disabled, variant = 'default', size = 'defa
     icon: "h-10 w-10"
   };
   
+  const handleClick = (e) => {
+    try {
+      if (onClick && !disabled) {
+        onClick(e);
+      }
+    } catch (error) {
+      console.error('Button onClick error:', error);
+      // Prevent error from crashing the app
+    }
+  };
+  
   return (
     <button
-      onClick={onClick}
+      onClick={handleClick}
       disabled={disabled}
       className={cn(baseStyles, variants[variant], sizes[size], className)}
       {...props}
@@ -487,6 +551,9 @@ function FileTree({ files, currentFile, onFileSelect, onNewFile, onDeleteFile, i
   const [fileToDelete, setFileToDelete] = useState(null);
   const [newFileName, setNewFileName] = useState('');
   const [newFileLanguage, setNewFileLanguage] = useState('javascript');
+  
+  // Safety: Ensure files is always an array
+  const safeFiles = Array.isArray(files) ? files : [];
 
   const LANGUAGE_CONFIG = {
     javascript: { ext: '.js', template: '// JavaScript file\nconsole.log("Hello, World!");\n', color: '#f7df1e' },
@@ -519,13 +586,13 @@ function FileTree({ files, currentFile, onFileSelect, onNewFile, onDeleteFile, i
     const fileName = newFileName.trim() || `untitled${config.ext}`;
     const finalFileName = fileName.includes('.') ? fileName : fileName + config.ext;
     
-    const isDuplicate = files.some(file => file.name === finalFileName);
+    const isDuplicate = safeFiles.some(file => file?.name === finalFileName);
     if (isDuplicate) {
       const baseName = finalFileName.substring(0, finalFileName.lastIndexOf('.'));
       const extension = finalFileName.substring(finalFileName.lastIndexOf('.'));
       let counter = 1;
       let uniqueName = `${baseName}_${counter}${extension}`;
-      while (files.some(file => file.name === uniqueName)) {
+      while (safeFiles.some(file => file?.name === uniqueName)) {
         counter++;
         uniqueName = `${baseName}_${counter}${extension}`;
       }
@@ -551,7 +618,11 @@ function FileTree({ files, currentFile, onFileSelect, onNewFile, onDeleteFile, i
     return LANGUAGE_CONFIG[language]?.color || '#858585';
   };
 
-  const sortedFiles = [...files].sort((a, b) => a.name.localeCompare(b.name));
+  const sortedFiles = [...safeFiles].sort((a, b) => {
+    const nameA = a?.name || '';
+    const nameB = b?.name || '';
+    return nameA.localeCompare(nameB);
+  });
 
   if (isCollapsed) {
     return (
@@ -570,8 +641,8 @@ function FileTree({ files, currentFile, onFileSelect, onNewFile, onDeleteFile, i
         <div className="flex items-center gap-2">
           <Folder className="w-4 h-4 text-purple-400" />
           <span className="text-white text-sm font-medium">Files</span>
-          {files.length > 0 && (
-            <span className="text-gray-400 text-xs">({files.length})</span>
+          {safeFiles.length > 0 && (
+            <span className="text-gray-400 text-xs">({safeFiles.length})</span>
           )}
         </div>
         <div className="flex items-center gap-1">
@@ -589,7 +660,7 @@ function FileTree({ files, currentFile, onFileSelect, onNewFile, onDeleteFile, i
           <div className="flex items-center justify-center py-8">
             <Loader2 className="w-5 h-5 text-blue-400 animate-spin" />
           </div>
-        ) : files.length === 0 ? (
+        ) : safeFiles.length === 0 ? (
           <div className="p-4 text-center">
             <File className="w-12 h-12 text-gray-600 mx-auto mb-3" />
             <p className="text-gray-400 text-sm mb-1">No files yet</p>
@@ -597,29 +668,32 @@ function FileTree({ files, currentFile, onFileSelect, onNewFile, onDeleteFile, i
           </div>
         ) : (
           <div className="p-2">
-            {sortedFiles.map((file) => (
-              <div
-                key={file.id}
-                onClick={() => onFileSelect(file)}
-                className={`flex items-center justify-between px-3 py-2 rounded cursor-pointer group transition-all ${
-                  currentFile?.id === file.id ? 'bg-gray-700' : 'hover:bg-gray-700/50'
-                }`}
-              >
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <FileCode className="w-4 h-4" style={{ color: getLanguageColor(file.language) }} />
-                  <span className="text-white text-sm truncate">{file.name}</span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={(e) => handleDelete(file, e)}
-                  className="h-6 w-6 opacity-0 group-hover:opacity-100"
-                  title="Delete file"
+            {sortedFiles.map((file) => {
+              if (!file || !file.id) return null;
+              return (
+                <div
+                  key={file.id}
+                  onClick={() => onFileSelect && onFileSelect(file)}
+                  className={`flex items-center justify-between px-3 py-2 rounded cursor-pointer group transition-all ${
+                    currentFile?.id === file.id ? 'bg-gray-700' : 'hover:bg-gray-700/50'
+                  }`}
                 >
-                  <TrashIcon className="w-3 h-3 text-red-400" />
-                </Button>
-              </div>
-            ))}
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <FileCode className="w-4 h-4" style={{ color: getLanguageColor(file.language) }} />
+                    <span className="text-white text-sm truncate">{file.name || 'untitled'}</span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => handleDelete(file, e)}
+                    className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                    title="Delete file"
+                  >
+                    <Trash2 className="w-3 h-3 text-red-400" />
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         )}
       </ScrollArea>
@@ -695,18 +769,118 @@ function AIPanel({ code, language, fileName, onCodeInsert, isCollapsed, onToggle
   const [messages, setMessages] = useState([
     { role: 'assistant', content: 'Hello! I\'m your AI coding assistant. How can I help you today?' }
   ]);
+  const [isChatLoading, setIsChatLoading] = useState(false);
+  const [conversation, setConversation] = useState(null);
+
+  // Initialize conversation on mount
+  useEffect(() => {
+    const initConversation = async () => {
+      try {
+        const conv = await base44.agents.createConversation({
+          agent_name: "code_assistant",
+          metadata: {
+            name: "Code Assistant Chat",
+            description: "AI-powered code assistance"
+          }
+        });
+        setConversation(conv);
+        if (conv.messages && conv.messages.length > 0) {
+          setMessages(conv.messages);
+        }
+      } catch (error) {
+        console.error("Failed to initialize conversation:", error);
+      }
+    };
+    initConversation();
+  }, []);
 
   const sendMessage = async () => {
-    if (!chatInput.trim()) return;
+    if (!chatInput.trim() || isChatLoading) return;
     
-    const userMessage = { role: 'user', content: chatInput };
-    setMessages([...messages, userMessage]);
+    const userMessageText = chatInput.trim();
+    const userMessage = { role: 'user', content: userMessageText };
+    setMessages(prev => [...prev, userMessage]);
     setChatInput('');
+    setIsChatLoading(true);
     
-    setTimeout(() => {
-      const aiMessage = { role: 'assistant', content: `I understand you're asking about: "${chatInput.substring(0, 50)}...". This is a demo response.` };
-      setMessages(prev => [...prev, aiMessage]);
-    }, 1000);
+    try {
+      if (conversation) {
+        // Build context message if code is available
+        const contextMessage = code ? 
+          `Context: I'm working on a ${language} file named "${fileName}".\n\nCode:\n\`\`\`${language}\n${code}\n\`\`\`\n\nQuestion: ${userMessageText}` 
+          : userMessageText;
+
+        await base44.agents.addMessage(conversation, {
+          role: "user",
+          content: contextMessage
+        });
+        
+        // Subscribe to conversation updates to get AI response
+        let unsubscribe = null;
+        let timeoutId = null;
+        
+        const initialMessageCount = messages.length + 1; // +1 for the user message we just added
+        unsubscribe = base44.agents.subscribeToConversation(conversation.id, (data) => {
+          if (data?.messages && data.messages.length > initialMessageCount) {
+            setMessages(data.messages);
+            setIsChatLoading(false);
+            if (unsubscribe) unsubscribe();
+            if (timeoutId) clearTimeout(timeoutId);
+          }
+        });
+        
+        // Fallback timeout - if no response in 30 seconds, try direct call
+        timeoutId = setTimeout(async () => {
+          if (isChatLoading) {
+            console.warn('Conversation subscription timeout, using direct call');
+            try {
+              const response = await base44.integrations.Core.InvokeLLM({
+                prompt: contextMessage,
+                response_json_schema: null
+              });
+              const aiMessage = { 
+                role: 'assistant', 
+                content: typeof response === 'string' ? response : JSON.stringify(response, null, 2)
+              };
+              setMessages(prev => [...prev, aiMessage]);
+            } catch (err) {
+              const errorMessage = { 
+                role: 'assistant', 
+                content: `Error: ${err.message || 'Request timed out'}` 
+              };
+              setMessages(prev => [...prev, errorMessage]);
+            }
+            setIsChatLoading(false);
+            if (unsubscribe) unsubscribe();
+          }
+        }, 30000);
+      } else {
+        // Fallback: direct AI call if conversation not initialized
+        const contextMessage = code ? 
+          `Context: I'm working on a ${language} file named "${fileName}".\n\nCode:\n\`\`\`${language}\n${code}\n\`\`\`\n\nQuestion: ${userMessageText}` 
+          : userMessageText;
+
+        const response = await base44.integrations.Core.InvokeLLM({
+          prompt: contextMessage,
+          response_json_schema: null
+        });
+
+        const aiMessage = { 
+          role: 'assistant', 
+          content: typeof response === 'string' ? response : JSON.stringify(response, null, 2)
+        };
+        setMessages(prev => [...prev, aiMessage]);
+        setIsChatLoading(false);
+      }
+    } catch (error) {
+      console.error("Failed to send message:", error);
+      const errorMessage = { 
+        role: 'assistant', 
+        content: `Error: ${error.message || 'Failed to get AI response. Please check your API key and try again.'}` 
+      };
+      setMessages(prev => [...prev, errorMessage]);
+      setIsChatLoading(false);
+    }
   };
 
   if (isCollapsed) {
@@ -753,13 +927,17 @@ function AIPanel({ code, language, fileName, onCodeInsert, isCollapsed, onToggle
             <div key={i} className={`flex gap-2 mb-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               {msg.role === 'assistant' && (
                 <div className="h-6 w-6 rounded-lg bg-purple-400/20 flex items-center justify-center flex-shrink-0">
-                  <Bot className="w-3 h-3 text-purple-400" />
+                  {isChatLoading && i === messages.length - 1 ? (
+                    <Loader2 className="w-3 h-3 text-purple-400 animate-spin" />
+                  ) : (
+                    <Bot className="w-3 h-3 text-purple-400" />
+                  )}
                 </div>
               )}
               <div className={`rounded-lg px-3 py-2 max-w-[80%] ${
                 msg.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-800 border border-gray-700 text-gray-200'
               }`}>
-                <p className="text-xs leading-relaxed">{msg.content}</p>
+                <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">{msg.content}</p>
               </div>
               {msg.role === 'user' && (
                 <div className="h-6 w-6 rounded-lg bg-blue-400/20 flex items-center justify-center flex-shrink-0">
@@ -768,6 +946,16 @@ function AIPanel({ code, language, fileName, onCodeInsert, isCollapsed, onToggle
               )}
             </div>
           ))}
+          {isChatLoading && messages[messages.length - 1]?.role === 'user' && (
+            <div className="flex gap-2 mb-3 justify-start">
+              <div className="h-6 w-6 rounded-lg bg-purple-400/20 flex items-center justify-center flex-shrink-0">
+                <Loader2 className="w-3 h-3 text-purple-400 animate-spin" />
+              </div>
+              <div className="rounded-lg px-3 py-2 bg-gray-800 border border-gray-700 text-gray-200">
+                <p className="text-xs">Thinking...</p>
+              </div>
+            </div>
+          )}
         </div>
       </ScrollArea>
 
@@ -785,8 +973,12 @@ function AIPanel({ code, language, fileName, onCodeInsert, isCollapsed, onToggle
             placeholder={code ? "Ask about your code..." : "Write code first..."}
             className="flex-1 min-h-[40px] max-h-[80px]"
           />
-          <Button onClick={sendMessage} disabled={!chatInput.trim()} size="icon" className="self-end h-10 w-10">
-            <Send className="w-4 h-4" />
+          <Button onClick={sendMessage} disabled={!chatInput.trim() || isChatLoading} size="icon" className="self-end h-10 w-10">
+            {isChatLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
           </Button>
         </div>
       </div>
@@ -796,6 +988,7 @@ function AIPanel({ code, language, fileName, onCodeInsert, isCollapsed, onToggle
 
 // Main IDE Component
 export default function IDE() {
+  // Initialize all state with safe defaults
   const [files, setFiles] = useState([]);
   const [currentFile, setCurrentFile] = useState(null);
   const [code, setCode] = useState('');
@@ -825,7 +1018,16 @@ export default function IDE() {
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
 
   useEffect(() => {
-    loadFiles();
+    // Wrap in try-catch to prevent crashes on initialization
+    try {
+      loadFiles().catch(error => {
+        console.error('Failed to load files on mount:', error);
+        setFiles([]);
+      });
+    } catch (error) {
+      console.error('Error initializing loadFiles:', error);
+      setFiles([]);
+    }
   }, []);
 
   useEffect(() => {
@@ -838,13 +1040,19 @@ export default function IDE() {
   useEffect(() => {
     if (files.length > 0 && !currentFile) {
       const file = files[0];
+      if (file && file.content !== undefined) {
+        try {
       setCurrentFile(file);
-      setCode(file.content);
-      setOriginalCode(file.content);
-      setFileName(file.name);
-      setLanguage(file.language);
+          setCode(file.content || '');
+          setOriginalCode(file.content || '');
+          setFileName(file.name || 'untitled');
+          setLanguage(file.language || detectLanguageFromFileName(file.name) || 'javascript');
+        } catch (error) {
+          console.error('Error loading file:', error);
+        }
+      }
     }
-  }, [files, currentFile]);
+  }, [files.length, currentFile]); // Only depend on files.length to avoid infinite loops
 
   useEffect(() => {
     const handleMouseMove = (e) => {
@@ -887,18 +1095,27 @@ export default function IDE() {
   const loadFiles = async () => {
     try {
       const loadedFiles = await mockAPI.listFiles();
-      setFiles(loadedFiles);
+      setFiles(Array.isArray(loadedFiles) ? loadedFiles : []);
     } catch (error) {
       console.error('Failed to load files:', error);
+      // If there's a persistent error, clear localStorage
+      try {
+        localStorage.removeItem('ide_files');
+        console.log('Cleared corrupted localStorage data');
+      } catch (clearError) {
+        console.error('Failed to clear localStorage:', clearError);
+      }
+      setFiles([]);
     }
   };
 
   const handleFileSelect = (file) => {
+    if (!file) return;
     setCurrentFile(file);
-    setCode(file.content);
-    setOriginalCode(file.content);
-    setFileName(file.name);
-    setLanguage(file.language);
+    setCode(file.content || '');
+    setOriginalCode(file.content || '');
+    setFileName(file.name || 'untitled');
+    setLanguage(file.language || detectLanguageFromFileName(file.name) || 'javascript');
     setConsoleOutput('');
     setHasError(false);
     setSelectedCode(null);
@@ -918,33 +1135,76 @@ export default function IDE() {
     }
   };
 
-  const handleSave = async () => {
-    setIsSaving(true);
+  const handleSave = async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    
+    if (isSaving) {
+      console.warn('Save already in progress');
+      return;
+    }
+    
     try {
-      if (currentFile) {
-        await mockAPI.updateFile(currentFile.id, {
-          name: fileName,
-          language: language,
-          content: code
-        });
+      setIsSaving(true);
+      
+      // Ensure we have valid data
+      const fileData = {
+        name: typeof fileName === 'string' && fileName.trim() ? fileName.trim() : 'untitled.js',
+        language: typeof language === 'string' ? language : 'javascript',
+        content: typeof code === 'string' ? code : ''
+      };
+      
+      let savedFile;
+      if (currentFile && currentFile.id) {
+        // Update existing file
+        savedFile = await mockAPI.updateFile(currentFile.id, fileData);
       } else {
-        await mockAPI.createFile({
-          name: fileName,
-          language: language,
-          content: code,
+        // Create new file
+        savedFile = await mockAPI.createFile({
+          ...fileData,
           description: 'Code file'
         });
       }
-      await loadFiles();
-      setOriginalCode(code);
+      
+      if (!savedFile) {
+        throw new Error('Failed to save file - no file returned');
+      }
+      
+      // Update state synchronously but safely
+      setCurrentFile(savedFile);
+      setOriginalCode(fileData.content);
+      setFileName(savedFile.name || fileData.name);
+      setLanguage(savedFile.language || fileData.language);
+      
+      // Update console output
       setConsoleOutput('✅ File saved successfully!');
-      setHasError(false);
+    setHasError(false);
+      
+      // Reload files list asynchronously to avoid blocking
+      requestAnimationFrame(async () => {
+        try {
+          const loadedFiles = await mockAPI.listFiles();
+          if (Array.isArray(loadedFiles)) {
+            setFiles(loadedFiles);
+          }
+        } catch (err) {
+          console.error('Failed to reload files:', err);
+          // Don't throw - this is not critical
+        }
+      });
+      
     } catch (error) {
       console.error('Failed to save file:', error);
-      setConsoleOutput('❌ Failed to save file');
+      setConsoleOutput(`❌ Failed to save file: ${error.message || 'Unknown error'}`);
       setHasError(true);
+    } finally {
+      // Always reset saving state
+      setTimeout(() => {
+        setIsSaving(false);
+      }, 100);
     }
-    setIsSaving(false);
   };
 
   const handleRun = async () => {
@@ -959,14 +1219,35 @@ export default function IDE() {
     setConsoleOutput('Running code...\n');
 
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const response = await base44.integrations.Core.InvokeLLM({
+        prompt: `You are a code execution simulator. Execute the following ${language} code and provide the output exactly as it would appear in a real console.
+
+IMPORTANT: 
+- If the code requires user input (like input(), scanf(), cin, readline(), etc.), simulate reasonable input values based on the context. For example:
+  * If asking for a number, use a sample number like 42 or 10
+  * If asking for a name, use "John" or "Alice"
+  * If asking for yes/no, use "yes" or "y"
+  * Show the input prompt and then the value used: "Enter your name: John"
+- If there are errors, show them exactly as they would appear
+- If there are print/console statements, show their output
+- If there are no print statements, evaluate the code and show the final result
+- Show the execution flow step by step
+
+Code:
+\`\`\`${language}
+${code}
+\`\`\`
+
+Provide ONLY the console output, no explanations or markdown formatting. Show inputs as they would appear in an interactive session.`,
+      });
+
+      const output = typeof response === 'string' ? response : JSON.stringify(response, null, 2);
+      setConsoleOutput(output);
       
-      const mockOutput = `Executing ${language} code...\n\nOutput:\n${code.includes('print') || code.includes('console.log') ? 'Hello, World!' : 'Code executed successfully'}\n\nExecution completed in 0.15s`;
-      
-      setConsoleOutput(mockOutput);
-      setHasError(false);
+      const hasErrorIndicators = /error|exception|traceback|undefined|null reference|segmentation fault|syntax error/i.test(output);
+      setHasError(hasErrorIndicators);
     } catch (error) {
-      setConsoleOutput(`Error: ${error.message}`);
+      setConsoleOutput(`Error: ${error.message || 'Failed to execute code. Please check your API key and try again.'}`);
       setHasError(true);
     }
 
@@ -1069,35 +1350,40 @@ Status: ✅ PASS
 
   const hasUnsavedChanges = code !== originalCode || fileName !== currentFile?.name;
 
+  // Ensure code is always a string
+  const safeCode = typeof code === 'string' ? code : '';
+  const safeFileName = typeof fileName === 'string' ? fileName : 'untitled';
+  const safeLanguage = typeof language === 'string' ? language : 'javascript';
+
   return (
     <div className="h-screen flex flex-col bg-gray-900 overflow-hidden">
       <Toolbar
         onRun={handleRun}
         onSave={handleSave}
-        fileName={fileName}
+        fileName={safeFileName}
         onFileNameChange={setFileName}
         isRunning={isRunning}
         isSaving={isSaving}
         hasUnsavedChanges={hasUnsavedChanges}
         extraActions={
-          <Button
+            <Button
             onClick={handleAutoTest}
-            disabled={isRunning || isTesting || !code}
-            variant="outline"
-            size="sm"
-          >
-            {isTesting ? (
-              <>
+              disabled={isRunning || isTesting || !code}
+              variant="outline"
+              size="sm"
+            >
+              {isTesting ? (
+                <>
                 <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                Testing
-              </>
-            ) : (
-              <>
+                  Testing
+                </>
+              ) : (
+                <>
                 <FlaskConical className="w-4 h-4 mr-2" />
-                Auto Test
-              </>
-            )}
-          </Button>
+                  Auto Test
+                </>
+              )}
+            </Button>
         }
       />
 
@@ -1125,9 +1411,9 @@ Status: ✅ PASS
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
           <div className="flex-1 overflow-hidden">
             <CodeEditor
-              code={code}
+              code={safeCode}
               onChange={setCode}
-              language={language}
+              language={safeLanguage}
               onSelectionChange={handleSelectionChange}
             />
           </div>
@@ -1160,9 +1446,9 @@ Status: ✅ PASS
 
         <div style={{ width: isRightCollapsed ? 'auto' : `${rightPanelWidth}px` }}>
           <AIPanel
-            code={code}
-            language={language}
-            fileName={fileName}
+            code={safeCode}
+            language={safeLanguage}
+            fileName={safeFileName}
             onCodeInsert={setCode}
             isCollapsed={isRightCollapsed}
             onToggleCollapse={() => setIsRightCollapsed(!isRightCollapsed)}
